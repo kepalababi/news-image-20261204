@@ -27,6 +27,14 @@ function pngSize(buf: Buffer): { width: number; height: number } {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
+// The spec requires a whole image, so the file must end with the IEND
+// trailer chunk: 4 zero length bytes, the ASCII tag "IEND", and its CRC.
+function hasIendTrailer(buf: Buffer): boolean {
+  if (buf.length < 12) return false;
+  const tail = buf.subarray(buf.length - 12);
+  return tail.readUInt32BE(0) === 0 && tail.toString("ascii", 4, 8) === "IEND";
+}
+
 function main(): void {
   const here = new URL(".", import.meta.url).pathname;
   const source = join(here, "entry.png");
@@ -39,6 +47,9 @@ function main(): void {
   const { width, height } = pngSize(bytes);
   if (width > MAX_SIDE || height > MAX_SIDE) {
     fail(`entry.png is ${width}x${height}, over the 1024x1024 cap`);
+  }
+  if (!hasIendTrailer(bytes)) {
+    fail("entry.png is truncated: no IEND trailer chunk at the end");
   }
 
   const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
